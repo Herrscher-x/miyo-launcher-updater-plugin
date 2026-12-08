@@ -29,7 +29,7 @@ from one_dragon.utils.log_utils import log
 
 from . import const
 from .app_config import MiYoLauncherUpdaterConfig
-from .core import consts
+from .core import consts, win
 from .core.consts import Action, LauncherUpdateOutcome, UpdateOutcome
 from .core.flows import (
     GameUpdateFlow,
@@ -192,23 +192,36 @@ class MiYoLauncherUpdaterApp(Application):
         self,
         title: str,
         outcome: Optional[UpdateOutcome],
-        no_update: bool = False,
+        no_update: Optional[bool] = None,
         message: str = '',
     ) -> None:
+        """记录一条结果。
+
+        ``no_update`` 不传时**自动从 outcome 推导**：``UpdateOutcome.NO_UPDATE``
+        表示「检查过了，没有可更新内容」，属于正常情况，不计为失败。
+        """
         if outcome is None:
             success = False
+            skipped = False
+            if no_update is None:
+                no_update = False
             if not message:
                 message = '未执行'
         else:
             success = outcome.success
+            skipped = outcome is UpdateOutcome.CANCELLED
+            if no_update is None:
+                no_update = outcome is UpdateOutcome.NO_UPDATE
             if not message:
                 message = outcome.message(Action.UPDATE_GAME)
+
         self._results.append(
             {
                 'title': title,
                 'message': message,
                 'success': success,
-                'no_update': no_update,
+                'no_update': bool(no_update),
+                'skipped': skipped,
             }
         )
 
@@ -219,9 +232,18 @@ class MiYoLauncherUpdaterApp(Application):
             return
         for item in self._results:
             log.info(f'  {item["title"]}：{item["message"]}')
+
         ok = sum(1 for item in self._results if item['success'])
-        skip = sum(1 for item in self._results if item['no_update'])
-        log.info(f'  成功 {ok} 项，无需更新 {skip} 项，合计 {len(self._results)} 项')
+        no_update = sum(1 for item in self._results if item['no_update'])
+        skipped = sum(1 for item in self._results if item['skipped'])
+        failed = len(self._results) - ok - no_update - skipped
+
+        parts = [f'成功 {ok} 项', f'未发现更新 {no_update} 项']
+        if skipped:
+            parts.append(f'已停止 {skipped} 项')
+        if failed:
+            parts.append(f'失败 {failed} 项')
+        log.info('  ' + '，'.join(parts) + f'，合计 {len(self._results)} 项')
 
     # -------------------------------------------------------------- 节点：开始
     @operation_node(name='开始', is_start_node=True, screenshot_before_round=False)
@@ -242,6 +264,20 @@ class MiYoLauncherUpdaterApp(Application):
         if self._games:
             names = '、'.join(consts.GAMES[game]['name'] for game in self._games)
             log.info(f'步骤 2：逐个处理游戏（{names}），每个游戏一次启动器会话')
+
+            # 本应用已加入一条龙，可能在游戏正好运行时被调度。此时启动器一般不显示
+            # 「更新游戏」按钮，会被判为「无需更新」——先提示一句，免得误以为插件没生效。
+            running = [
+                consts.GAMES[game]['name']
+                for game in self._games
+                if win.is_process_running(consts.GAMES[game]['process_name'])
+            ]
+            if running:
+                log.warning(
+                    f'检测到游戏进程正在运行（{"、".join(running)}）。'
+                    '游戏运行期间启动器通常不显示「预下载」/「更新游戏」按钮，'
+                    '本次可能判为「无需更新」；如需更新请先关闭游戏。'
+                )
 
         if not self.cfg.launcher_path:
             return self.round_fail(
@@ -487,7 +523,15 @@ class MiYoLauncherUpdaterApp(Application):
         if self._should_stop():
             return self.round_fail('人工结束')
 
-        failed = [item for item in self._results if not item['success'] and not item['no_update']]
+        # 「没找到可更新的内容」不是失败：只有真正出错/超时才算失败
+        failed = [
+            item
+            for item in self._results
+            if not item['success'] and not item['no_update'] and not item['skipped']
+        ]
         if failed:
             return self.round_fail(f'{len(failed)} 项未成功，详见日志')
+
+        if not any(item['success'] for item in self._results):
+            return self.round_success('未发现需要更新或下载的内容')
         return self.round_success()

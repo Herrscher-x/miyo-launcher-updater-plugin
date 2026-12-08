@@ -24,9 +24,11 @@ class MiYoLauncherUpdaterFactory(ApplicationFactory):
         return MiYoLauncherUpdaterConfig(instance_idx, group_id)
 
     def create_run_record(self, instance_idx: int) -> AppRunRecord | None:
-        """本应用是 standalone（``DEFAULT_GROUP = False``），父类默认不给运行记录。
+        """返回基础每日运行记录。
 
-        这里显式返回基础每日记录，让「应用运行」页能看到上次运行状态。
+        ``DEFAULT_GROUP = True``（已加入一条龙），父类的默认实现本来也会返回一条
+        记录；这里显式返回并**兜住读取区服偏移时的异常**，避免一条龙在配置未就绪
+        时因为读不到 ``game_refresh_hour_offset`` 而整个应用组初始化失败。
         """
         offset = 0
         try:

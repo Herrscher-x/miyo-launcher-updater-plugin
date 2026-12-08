@@ -429,6 +429,33 @@ def test_app_init(app_module) -> None:
         check(app._want_launcher and app._want_predownload and app._want_update, '全部更新三个环节都启用')
         check(len(app._games) == 3, f'目标游戏 3 个，实得 {len(app._games)}')
         check(app._should_stop() is False, '_should_stop 在无停止信号时为 False')
+
+        # 运行结果判定：没得更新 / 已停止都不算失败（只有真正出错才算）
+        outcome = app_module.UpdateOutcome
+        app._results = []
+        app._record('无更新', outcome.NO_UPDATE)
+        app._record('成功', outcome.COMPLETED)
+        app._record('已停止', outcome.CANCELLED)
+        failed = [
+            i for i in app._results
+            if not i['success'] and not i['no_update'] and not i['skipped']
+        ]
+        check(not failed, '「未发现更新」「已停止」「成功」都不计为失败')
+        check(
+            not any(i['success'] for i in app._results[:1]),
+            'NO_UPDATE 项的 success 为 False（只是不计为失败）',
+        )
+        check(app._results[0]['no_update'] is True, 'NO_UPDATE 自动标记 no_update')
+        check(app._results[2]['skipped'] is True, 'CANCELLED 自动标记 skipped')
+
+        app._results = []
+        app._record('超时', outcome.TIMEOUT)
+        app._record('失败', outcome.FAILED)
+        failed = [
+            i for i in app._results
+            if not i['success'] and not i['no_update'] and not i['skipped']
+        ]
+        check(len(failed) == 2, f'超时与失败仍计为失败，实得 {len(failed)} 项')
     except Exception as exc:
         check(False, f'应用构造失败：{type(exc).__name__}: {exc}')
         import traceback
@@ -616,6 +643,43 @@ def test_bindable_props(config_module) -> None:
     check(cfg.wechat_key == 'via-update', 'update 写与 property getter 读同一存储键')
 
 
+def test_priority_first(factory_module) -> None:
+    section('4b. 一条龙默认顺序（PRIORITY 应排在最前）')
+
+    from miyo_launcher_updater import const
+
+    check(
+        isinstance(const.PRIORITY, int) and not isinstance(const.PRIORITY, bool),
+        f'PRIORITY 是整数，实得 {const.PRIORITY!r}',
+    )
+
+    # 复刻一条龙 application_factory_manager 的排序键
+    def sort_key(app_id: str, priority):
+        return (priority is None, priority if priority is not None else 0, app_id)
+
+    class _Fake:
+        def __init__(self, app_id: str, priority) -> None:
+            self.app_id = app_id
+            self.priority = priority
+
+    samples = [
+        _Fake('aaa_no_priority', None),
+        _Fake('zzz_zero', 0),
+        _Fake('mmm_one', 1),
+        _Fake(const.APP_ID, const.PRIORITY),
+    ]
+    ordered = [f.app_id for f in sorted(samples, key=lambda f: sort_key(f.app_id, f.priority))]
+    print(f'      排序结果：{ordered}')
+    check(
+        ordered[0] == const.APP_ID,
+        f'排在未设置 PRIORITY 与 PRIORITY=0/1 的应用之前，实得首位 {ordered[0]}',
+    )
+    check(
+        sort_key(const.APP_ID, const.PRIORITY) < sort_key('anything', None),
+        '排序键小于「未设置 PRIORITY」的应用',
+    )
+
+
 def test_factory(factory_module) -> None:
     section('5. 工厂实现')
 
@@ -635,7 +699,11 @@ def test_factory(factory_module) -> None:
     try:
         factory = factory_cls(_Ctx())
         check(factory.app_id == 'miyo_launcher_updater', '工厂读到 APP_ID')
-        check(factory.default_group is False, 'DEFAULT_GROUP=False（standalone，不进一条龙）')
+        check(factory.default_group is True, 'DEFAULT_GROUP=True（会出现在一条龙列表）')
+        check(
+            getattr(factory, 'internal_app', False) is False,
+            'INTERNAL_APP=False（可与 DEFAULT_GROUP 共存）',
+        )
         check(factory.need_notify is False, 'NEED_NOTIFY=False（自带推送）')
 
         for name in ('create_application', 'create_config', 'create_run_record'):
@@ -669,6 +737,7 @@ def main() -> int:
     test_app_init(app_module)
     test_config(config_module)
     test_bindable_props(config_module)
+    test_priority_first(factory_module)
     test_factory(factory_module)
 
     print(f'\n{"=" * 62}\n测试结果\n{"=" * 62}')

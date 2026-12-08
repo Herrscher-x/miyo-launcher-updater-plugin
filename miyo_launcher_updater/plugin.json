@@ -2,8 +2,8 @@
   "id": "miyo_launcher_updater",
   "name": "米游启动器更新助手",
   "summary": "在一条龙里一键更新米哈游启动器与绝区零／原神／星穹铁道游戏本体：OCR 识别启动器按钮并自动点击，支持预下载、更新完成后关闭启动器，并按游戏分群推送企业微信通知。",
-  "version": "1.1.1",
-  "versionCode": 3,
+  "version": "1.2.1",
+  "versionCode": 5,
   "author": {
     "name": "Herrscher",
     "url": "https://github.com/Herrscher-x"
