@@ -1,0 +1,81 @@
+# 米游启动器更新助手 —— 配置模板
+#
+# 本文件只是说明用的模板，不会被插件读取。
+# 实际配置由主程序写在（路径也会在运行日志开头打印）：
+#
+#     <一条龙目录>/config/<账号序号NN>/<应用组>/miyo_launcher_updater.yml
+#
+# 例：config/01/one_dragon/miyo_launcher_updater.yml
+#
+# 绝大多数项都可以直接在「应用运行」页点插件卡片的齿轮按钮修改，
+# 下面只是把键名列出来备查。首次运行会自动生成该文件并填入默认值。
+
+# ---------------------------------------------------------------- 运行模式
+# update_all        全部更新：先更新启动器，再对每个游戏各用一次会话做「预下载 + 更新游戏」
+# update_launcher   只更新米哈游启动器
+# update_game       只更新游戏
+# pre_download      只预下载游戏
+action: update_all
+
+# 参与运行的游戏，顺序即执行顺序（默认 绝区零 → 原神 → 星穹铁道）
+enabled_games:
+  - nap_cn
+  - hk4e_cn
+  - hkrpg_cn
+
+# ---------------------------------------------------------------- 启动器
+# 留空时自动探测：注册表 miHoYo\HYP / Cognosphere\HYP → 运行中的启动器进程
+launcher_path: ''
+# 窗口标题，精确匹配
+launcher_title: 米哈游启动器
+# 进程名，子串匹配（HYP 会同时结束 HYP.exe 与 HYPHelper.exe）
+launcher_process: HYP
+
+# ---------------------------------------------------------------- 超时与识别
+update_game_timeout_h: 12.0          # 等「开始游戏」出现的最长等待（小时）
+launcher_update_timeout_min: 60.0    # 启动器自身更新的最长等待（分钟）
+poll_interval_s: 60.0                # 等待下载完成时的轮询间隔（秒）
+ready_delay: 1.0                     # 启动启动器后等界面加载的缓冲（秒）
+switch_delay: 3.0                    # 复用已开着的启动器切换游戏页时的额外缓冲（秒）
+background_screenshot: true          # PrintWindow 截图；显卡驱动不兼容时改 false
+
+# ---------------------------------------------------------------- 企业微信推送
+wechat_enabled: false                # 总开关
+wechat_key: ''                       # 全局默认机器人 key
+wechat_webhook_url: ''               # 全局默认机器人完整地址（优先级高于 key）
+
+# 推送时机（只有确实检测到可更新内容时才会触发，无更新时完全静默）
+notify_on_start: true
+notify_on_finish: true
+notify_on_error: true
+attach_screenshot: true              # 超过 1.8 MB 会自动缩图转 JPEG
+
+# ---------------------------------------------------------------- 分目标机器人
+# 每个目标三项：enabled / key / url。enabled=true 且填了 key 或 url 才生效；
+# 否则该目标回退使用上面的全局默认机器人。
+wechat_target_enabled_launcher: false
+wechat_target_key_launcher: ''
+wechat_target_url_launcher: ''
+
+wechat_target_enabled_nap_cn: false      # 绝区零
+wechat_target_key_nap_cn: ''
+wechat_target_url_nap_cn: ''
+
+wechat_target_enabled_hk4e_cn: false     # 原神
+wechat_target_key_hk4e_cn: ''
+wechat_target_url_hk4e_cn: ''
+
+wechat_target_enabled_hkrpg_cn: false    # 星穹铁道
+wechat_target_key_hkrpg_cn: ''
+wechat_target_url_hkrpg_cn: ''
+
+# ---------------------------------------------------------------- 按钮文字（高级）
+# 这几项属于插件内部实现，**不在设置界面暴露**，只有启动器改版换了文案时才需要改。
+# 匹配是「全等」：OCR 出来的整行必须与这里完全一致，不是包含匹配。
+button_update_game: 更新游戏
+button_start_game: 开始游戏            # 出现即表示更新完成
+button_pre_download: 预下载
+button_confirm_download: 确认下载
+button_launcher_update_now: 立即更新
+button_launcher_later: 稍后
+button_retry: 重试
